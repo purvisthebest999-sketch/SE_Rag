@@ -30,6 +30,7 @@ add_library(core_lib
         include/core/Chunker.h
         src/core/Chunker.cpp
         tests/TestChunker.cpp
+        tests/TestOllama.cpp
 )
 
 # Link libraries (Note: PkgConfig::POPPLER_CPP is the fix here)
@@ -54,7 +55,7 @@ enable_testing()
 add_executable(unit_tests
         tests/TestPdfParser.cpp
         tests/TestChunker.cpp
-#        tests/TestOllama.cpp
+        tests/TestOllama.cpp
 #        tests/TestNeo4j.cpp
         src/core/PdfParser.cpp
         src/core/OllamaClient.cpp
