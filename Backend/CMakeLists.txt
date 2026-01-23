@@ -26,6 +26,10 @@ add_library(core_lib
         src/core/OllamaClient.cpp
         src/core/PdfParser.cpp
         tests/TestPdfParser.cpp
+        include/core/Types.h
+        include/core/Chunker.h
+        src/core/Chunker.cpp
+        tests/TestChunker.cpp
 )
 
 # Link libraries (Note: PkgConfig::POPPLER_CPP is the fix here)
@@ -49,7 +53,7 @@ target_link_libraries(web_server PRIVATE core_lib Drogon::Drogon)
 enable_testing()
 add_executable(unit_tests
         tests/TestPdfParser.cpp
-#        tests/TestChunker.cpp
+        tests/TestChunker.cpp
 #        tests/TestOllama.cpp
 #        tests/TestNeo4j.cpp
         src/core/PdfParser.cpp
