@@ -5,37 +5,41 @@
 #include <iostream>
 
 int main() {
-    std::cout << "Starting GraphRAG Server on port 8080..." << std::endl;
+    std::cout << "============================================" << std::endl;
+    std::cout << "   STARTING GRAPHRAG SERVER (VERSION 2)     " << std::endl;
+    std::cout << "============================================" << std::endl;
 
-    // --- ENABLE CORS ---
-    // This allows localhost:3000 (Next.js) to talk to localhost:8080 (C++)
+
+    // 1. Global CORS Policy
+    // This intercepts EVERY response (from ChatController and GraphController)
+    // and attaches the Allow-Origin headers.
     drogon::app().registerPostHandlingAdvice([](const drogon::HttpRequestPtr &req, const drogon::HttpResponsePtr &resp) {
         resp->addHeader("Access-Control-Allow-Origin", "*");
         resp->addHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-        resp->addHeader("Access-Control-Allow-Headers", "Content-Type");
+        resp->addHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
     });
 
-    // --- HANDLE OPTIONS REQUESTS (Pre-flight) ---
-    // Browsers send an OPTIONS request before the actual POST. We must catch it.
-    drogon::app().registerHandler("/api/chat", [](const drogon::HttpRequestPtr &req, std::function<void (const drogon::HttpResponsePtr &)> &&callback) {
-        auto resp = drogon::HttpResponse::newHttpResponse();
-        // The headers above will be attached automatically
-        callback(resp);
-    }, {drogon::Options});
+    // 2. Force-Print Registered Routes (Debug Check)
+    // We register a listener to print info right before the loop starts
+    drogon::app().getLoop()->runInLoop([](){
+        std::cout << "\n[DEBUG] Checking Registered Routes..." << std::endl;
+        auto info = drogon::app().getHandlersInfo();
+        if (info.empty()) {
+            std::cout << "[WARN] No routes found! Controllers might not be linked." << std::endl;
+        } else {
+            for (const auto& i : info) {
+                // Format: Path | Constraint | HandlerType
+                std::cout << "  -> Route: " << std::get<0>(i) << std::endl;
+            }
+        }
+        std::cout << "[DEBUG] Check complete.\n" << std::endl;
+    });
 
-    // Also handle OPTIONS for the graph endpoint
-    drogon::app().registerHandler("/api/graph", [](const drogon::HttpRequestPtr &req, std::function<void (const drogon::HttpResponsePtr &)> &&callback) {
-        auto resp = drogon::HttpResponse::newHttpResponse();
-        callback(resp);
-    }, {drogon::Options});
+    // NOTE: We removed the manual 'registerHandler' calls because
+    // the Controllers (GraphController.h / ChatController.h) now handle OPTIONS themselves.
 
-    // Set HTTP listener address and port
     drogon::app().addListener("0.0.0.0", 8080);
-
-    // Optional: Set thread count (defaults to CPU cores)
     drogon::app().setThreadNum(4);
-
-    // Run the server
     drogon::app().run();
 
     return 0;

@@ -14,7 +14,10 @@ using namespace drogon;
 class GraphController : public drogon::HttpController<GraphController> {
 public:
     METHOD_LIST_BEGIN
+        // Register GET handler
         ADD_METHOD_TO(GraphController::getGraph, "/api/graph", Get);
+    // FIX: Explicitly register OPTIONS handler so the Controller accepts pre-flight requests
+    ADD_METHOD_TO(GraphController::handleOptions, "/api/graph", Options);
     METHOD_LIST_END
 
     void getGraph(const HttpRequestPtr& req, std::function<void (const HttpResponsePtr &)> &&callback) {
@@ -27,7 +30,14 @@ public:
         auto resp = HttpResponse::newHttpResponse();
         resp->setBody(respJson.dump());
         resp->setContentTypeCode(drogon::CT_APPLICATION_JSON);
-        // CORS is handled globally in main.cpp, so we don't need it here if configured there
+        callback(resp);
+    }
+
+    // FIX: The handler for OPTIONS requests
+    void handleOptions(const HttpRequestPtr& req, std::function<void (const HttpResponsePtr &)> &&callback) {
+        auto resp = HttpResponse::newHttpResponse();
+        // We don't need to add headers here manually because
+        // the 'registerPostHandlingAdvice' in main.cpp will attach them globally.
         callback(resp);
     }
 

@@ -46,7 +46,13 @@ void ChatController::chat(const HttpRequestPtr& req, std::function<void (const H
         std::cout << "[Chat] Step 3: Sending prompt to Ollama (This may take time)..." << std::endl;
 
         std::string finalPrompt =
-            "You are a helpful assistant. Use the following context to answer the user's question.\n\n"
+            "You are an intelligent study assistant. "
+            "Use the provided context to answer the user's question clearly and in detail. "
+            "Use the knowledge of the graph to connect different aspects together"
+            "Format your answer in Markdown.\n"
+            "- If the context has the answer, summarize it.\n"
+            "- Do not just repeat the context chunks.\n"
+            "- Ignore the '|' characters and page numbers in the context.\n\n"
             "Context:\n" + contextStr + "\n\n"
             "Question: " + userQuery + "\n"
             "Answer:";

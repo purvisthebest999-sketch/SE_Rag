@@ -50,11 +50,11 @@ add_executable(ingest_tool src/ingestion/main.cpp)
 target_link_libraries(ingest_tool PRIVATE core_lib)
 
 # 6. Executable B: The Web Server
-# 6. Executable B: The Web Server
 add_executable(web_server
         src/server/main.cpp
         src/server/controllers/ChatController.cpp
-        src/server/controllers/GraphController.h  # <--- Add this
+        src/server/controllers/GraphController.h
+        src/server/controllers/GraphController.cpp  # <--- Add this
 )
 target_link_libraries(web_server PRIVATE core_lib Drogon::Drogon)
 

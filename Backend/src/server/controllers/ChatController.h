@@ -16,15 +16,22 @@ using namespace drogon;
 class ChatController : public drogon::HttpController<ChatController> {
 public:
     METHOD_LIST_BEGIN
-        // Map the method "chat" to the path "/api/chat" via POST
+        // 1. Register POST (for Chat)
         ADD_METHOD_TO(ChatController::chat, "/api/chat", Post);
+    // 2. Register OPTIONS (for CORS) - THIS WAS MISSING IN YOUR FILE
+    ADD_METHOD_TO(ChatController::handleOptions, "/api/chat", Options);
     METHOD_LIST_END
 
-    // The actual handler function
     void chat(const HttpRequestPtr& req, std::function<void (const HttpResponsePtr &)> &&callback);
 
+    // FIX: Inline implementation for OPTIONS
+    void handleOptions(const HttpRequestPtr& req, std::function<void (const HttpResponsePtr &)> &&callback) {
+        auto resp = HttpResponse::newHttpResponse();
+        // Headers are added automatically by main.cpp
+        callback(resp);
+    }
+
 private:
-    // Core clients (instantiated once)
     core::OllamaClient ollama_{"nomic-embed-text", "http://localhost:11434"};
     core::Neo4jClient neo4j_{"http://localhost:7474", "neo4j", "password"};
 };

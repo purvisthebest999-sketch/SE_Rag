@@ -74,7 +74,8 @@ namespace core {
         std::string query =
             "MERGE (d:Document {filename: $filename}) "
             "MERGE (c:Chunk {id: $id}) "
-            "SET c.text = $text, c.page = $page, c.embedding = $embedding "
+            // FIX: Added 'c.filename = $filename' below
+            "SET c.text = $text, c.page = $page, c.embedding = $embedding, c.filename = $filename "
             "MERGE (c)-[:PART_OF]->(d)";
 
         json params = {
@@ -84,6 +85,7 @@ namespace core {
             {"page", chunk.page_number},
             {"embedding", chunk.embedding}
         };
+
         executeCypher(query, params.dump());
     }
 
@@ -200,12 +202,12 @@ namespace core {
     Neo4jClient::GraphData Neo4jClient::getGraphData(int limit) const {
     // Fetch nodes and relationships.
     // We get Chunks, Concepts, and the links between them.
-    std::string query =
-        "MATCH (n)-[r]->(m) "
-        "RETURN n.id AS sourceId, labels(n)[0] AS sourceType, n.name AS sourceName, "
-        "       m.id AS targetId, labels(m)[0] AS targetType, m.name AS targetName, "
-        "       type(r) AS relType "
-        "LIMIT $limit";
+        std::string query =
+            "MATCH (n)-[r]->(m) "
+            "RETURN coalesce(n.id, n.filename, n.name) AS sourceId, labels(n)[0] AS sourceType, coalesce(n.name, n.filename, n.id) AS sourceName, "
+            "       coalesce(m.id, m.filename, m.name) AS targetId, labels(m)[0] AS targetType, coalesce(m.name, m.filename, m.id) AS targetName, "
+            "       type(r) AS relType "
+            "LIMIT $limit";
 
     json params = { {"limit", limit} };
 
