@@ -123,7 +123,7 @@ namespace core {
         std::string query =
             "CALL db.index.vector.queryNodes('chunk_embeddings', $limit, $embedding) "
             "YIELD node, score "
-            "RETURN node.text AS text, node.filename AS filename, score, node.page";
+            "RETURN node.text AS text, node.filename AS filename, score, node.page, node.id";
 
         json params = {
             {"limit", limit},
@@ -170,6 +170,7 @@ namespace core {
                 res.filename = rowArr[1].is_string() ? rowArr[1].get<std::string>() : "[Unknown File]";
                 res.score = rowArr[2].is_number() ? rowArr[2].get<double>() : 0.0;
                 res.page_number = rowArr[3].is_number() ? rowArr[3].get<int>() : 1;
+                res.id = rowArr[4].is_string() ? rowArr[4].get<std::string>() : "[null id]";
                 results.push_back(res);
             }
         } catch (const std::exception& e) {

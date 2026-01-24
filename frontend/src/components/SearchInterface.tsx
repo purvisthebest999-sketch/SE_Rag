@@ -10,6 +10,7 @@ interface SearchResult {
   filename: string;
   score: number;
   page: number;
+  id: string; // ID is now available
 }
 
 interface NodeDetails {
@@ -20,127 +21,107 @@ interface NodeDetails {
   neighbors: { id: string, name: string, type: string }[];
 }
 
-export default function SearchInterface({ selectedNode }: { selectedNode: any }) {
+interface SearchInterfaceProps {
+  selectedNodeId: string | null;
+  onSelectNode: (node: { id: string, group?: string, name?: string }) => void;
+}
+
+export default function SearchInterface({ selectedNodeId, onSelectNode }: SearchInterfaceProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [nodeDetails, setNodeDetails] = useState<NodeDetails | null>(null);
-  const [mode, setMode] = useState<'search' | 'details'>('search');
 
-    const fetchNodeDetails = async (id: string) => {
-    try {
-      const res = await axios.post('http://localhost:8080/api/node', { id });
-      setNodeDetails(res.data);
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-
-  // Switch to details view when a graph node is clicked
+  // Sync: If the graph selection changes, fetch details immediately
   useEffect(() => {
-    if (selectedNode) {
-      setMode('details');
-      fetchNodeDetails(selectedNode.id);
+    if (selectedNodeId) {
+      axios.post('http://localhost:8080/api/node', { id: selectedNodeId })
+        .then(res => setNodeDetails(res.data))
+        .catch(err => console.error(err));
+    } else {
+      setNodeDetails(null); // Clear details if nothing selected
     }
-  }, [selectedNode]);
-
+  }, [selectedNodeId]);
 
   const handleSearch = async () => {
     if (!query.trim()) return;
-    setMode('search');
+    onSelectNode({ id: '' }); // Clear selection on new search
     try {
       const res = await axios.post('http://localhost:8080/api/chat', { query });
-      // Ensure we set an array (handle potential empty response)
       setResults(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
-      console.error(err);
+      setResults([]);
     }
   };
 
   return (
     <div className="flex flex-col h-full bg-white border-r border-gray-200">
-      
-      {/* Search Bar */}
-      <div className="p-4 border-b border-gray-200 bg-gray-50">
-        <div className="flex gap-2">
-          <input
-            className="flex-1 p-2 border border-gray-300 rounded text-black"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-            placeholder="Search for concepts or text..."
-          />
-          <button onClick={handleSearch} className="px-4 py-2 bg-blue-600 text-white rounded font-bold">
-            Search
-          </button>
-        </div>
+      <div className="p-4 border-b border-gray-200 bg-gray-50 flex gap-2">
+        <input
+          className="flex-1 p-2 border border-gray-300 rounded text-black text-sm"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+          placeholder="Search..."
+        />
+        <button onClick={handleSearch} className="px-4 py-1 bg-blue-600 text-white rounded font-bold text-sm">Search</button>
       </div>
 
-      {/* Results Area */}
       <div className="flex-1 overflow-y-auto p-4 bg-gray-100">
         
-        {/* MODE: Node Details (Graph Click) */}
-        {mode === 'details' && nodeDetails && (
+        {/* VIEW 1: DETAILS */}
+        {nodeDetails ? (
           <div className="space-y-4">
-            <button onClick={() => setMode('search')} className="text-blue-600 text-sm hover:underline">← Back to Results</button>
-            <div className="bg-white p-4 rounded shadow border-l-4 border-pink-500">
-              <h2 className="text-xl font-bold text-gray-800">{nodeDetails.name || "Document Chunk"}</h2>
-              <span className="text-xs font-mono bg-gray-200 px-2 py-1 rounded text-gray-600">{nodeDetails.type}</span>
+            <button 
+              onClick={() => onSelectNode({ id: '' })} // Clear selection to go back
+              className="text-blue-600 text-sm hover:underline font-medium mb-2"
+            >
+              ← Back to Results
+            </button>
+            
+            <div className="bg-white p-4 rounded-lg shadow-sm border-l-4 border-pink-500">
+              <h2 className="text-xl font-bold text-gray-800">{nodeDetails.name || "Chunk"}</h2>
               {nodeDetails.text && (
-                 <div className="mt-3 text-gray-700 text-sm">
-                    <ReactMarkdown>{nodeDetails.text}</ReactMarkdown>
-                 </div>
+                 <div className="mt-3 text-gray-700 text-sm"><ReactMarkdown>{nodeDetails.text}</ReactMarkdown></div>
               )}
             </div>
             
-            <h3 className="font-bold text-gray-500 text-xs uppercase mt-4">Related Nodes</h3>
+            <h3 className="font-bold text-gray-500 text-xs uppercase mt-4">Connections</h3>
             <div className="grid grid-cols-1 gap-2">
                 {nodeDetails.neighbors?.map((n, i) => (
-                    <div key={i} onClick={() => fetchNodeDetails(n.id)} className="p-2 bg-white border rounded cursor-pointer hover:bg-gray-50 flex items-center gap-2">
+                    <div 
+                      key={i} 
+                      // CLICKING A NEIGHBOR NOW UPDATES THE GRAPH HIGHLIGHT
+                      onClick={() => onSelectNode({ id: n.id, name: n.name, group: n.type })} 
+                      className="p-2 bg-white border rounded cursor-pointer hover:bg-blue-50 flex items-center gap-2"
+                    >
                         <div className={`w-2 h-2 rounded-full ${n.type === 'Chunk' ? 'bg-blue-500' : 'bg-pink-500'}`} />
                         <span className="text-sm text-gray-700">{n.name}</span>
                     </div>
                 ))}
             </div>
           </div>
-        )}
-
-        {/* MODE: Search Results */}
-        {mode === 'search' && (
+        ) : (
+          /* VIEW 2: SEARCH RESULTS */
           <div className="space-y-4">
             {results.map((res, i) => (
-              <div key={i} className="bg-white p-4 rounded shadow-sm border border-gray-200 hover:shadow-md transition-shadow">
-                
-                {/* Header: Filename + Page + Score + Link */}
-                <div className="flex justify-between items-start mb-2">
-                  <div className="flex flex-col">
-                    <span className="text-sm font-bold text-blue-700">
-                      {res.filename}
-                    </span>
-                    <span className="text-xs text-gray-500 font-mono">
-                      Page {res.page}
-                    </span>
-                  </div>
-                  
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs font-bold text-green-600 bg-green-50 px-2 py-1 rounded">
-                      {(res.score * 100).toFixed(0)}% Match
-                    </span>
-                    
-                    {/* The "Go to Section" Button */}
-                    <a 
-                      href={`https://satsang-exam-pdfs.s3.us-east-1.amazonaws.com/${res.filename}#page=${res.page}`}
+              <div 
+                key={i} 
+                // CLICKING A RESULT HIGHLIGHTS THE GRAPH NODE
+                onClick={() => onSelectNode({ id: res.id, name: res.filename })}
+                className={`bg-white p-4 rounded shadow-sm border cursor-pointer transition-all ${selectedNodeId === res.id ? 'ring-2 ring-blue-500 border-blue-500' : 'border-gray-200 hover:shadow-md'}`}
+              >
+                <div className="flex justify-between mb-2">
+                  <span className="text-xs font-mono text-blue-600 bg-blue-50 px-2 py-1 rounded">{res.filename} - P{res.page}</span>
+                  <a 
+                      href={`https://my-bucket.s3.amazonaws.com/${res.filename}#page=${res.page}`} 
                       target="_blank" 
-                      rel="noopener noreferrer"
-                      className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200 transition-colors flex items-center gap-1"
-                    >
-                      Go to PDF ↗
-                    </a>
-                  </div>
+                      onClick={(e) => e.stopPropagation()} // Prevent triggering highlight when clicking PDF link
+                      className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200"
+                  >
+                      PDF ↗
+                  </a>
                 </div>
-
-                {/* Content */}
-                <div className="text-sm text-gray-700 line-clamp-4 mt-2">
+                <div className="text-sm text-gray-700 line-clamp-3">
                   <ReactMarkdown>{res.text}</ReactMarkdown>
                 </div>
               </div>

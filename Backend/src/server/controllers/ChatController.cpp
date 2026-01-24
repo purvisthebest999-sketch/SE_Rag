@@ -34,7 +34,8 @@ void ChatController::chat(const HttpRequestPtr& req, std::function<void (const H
                 {"text", res.text},
                 {"filename", res.filename},
                 {"score", res.score},
-                {"page", res.page_number}
+                {"page", res.page_number},
+                {"id", res.id},
             });
         }
 

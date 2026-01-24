@@ -19,6 +19,7 @@ namespace core {
             double score;
             std::string filename;
             int page_number;
+            std::string id;
         };
 
         struct GraphData {
