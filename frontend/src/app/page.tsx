@@ -7,9 +7,11 @@ import QuizGenerator from '@/components/QuizGenerator';
 export default function Home() {
   const [activeTab, setActiveTab] = useState<'search' | 'quiz'>('search');
   
-  // SINGLE SOURCE OF TRUTH FOR SELECTION
-  // This state now controls BOTH the graph highlighting AND the sidebar details
+  // Selection State (Clicked)
   const [selectedNode, setSelectedNode] = useState<{ id: string } | null>(null);
+  
+  // Hover State (Mouse Over)
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
 
   return (
     <main className="flex h-screen w-screen overflow-hidden font-sans">
@@ -24,10 +26,11 @@ export default function Home() {
             ? <SearchInterface 
                 selectedNodeId={selectedNode?.id || null} 
                 onSelectNode={(node) => {
-                    // Check if we are clearing selection
                     if (!node.id) setSelectedNode(null);
                     else setSelectedNode(node);
-                }} 
+                }}
+                // Pass Hover Setter down
+                onHoverNode={(id) => setHoveredNodeId(id)}
               /> 
             : <QuizGenerator />}
         </div>
@@ -36,32 +39,19 @@ export default function Home() {
       <div className="w-3/5 h-full relative bg-gray-900">
         <GraphViz 
             selectedNodeId={selectedNode?.id || null}
+            hoveredNodeId={hoveredNodeId} // Pass Hover State to Graph
             onNodeClick={(node) => setSelectedNode(node)} 
         />
-      </div>
-      <div className="absolute top-4 right-4 bg-black/80 p-3 rounded-lg text-white text-xs backdrop-blur-sm shadow-lg pointer-events-none border border-gray-700">
+        
+        {/* Legend Overlay */}
+        <div className="absolute top-4 right-4 bg-black/80 p-3 rounded-lg text-white text-xs backdrop-blur-sm shadow-lg pointer-events-none border border-gray-700">
           <h4 className="font-bold mb-2 uppercase tracking-wider text-gray-400">Graph Legend</h4>
-          
-          <div className="flex items-center gap-2 mb-1">
-            <span className="w-3 h-3 rounded-full bg-blue-500 inline-block"></span> 
-            <span>Document Chunk (Part)</span>
-          </div>
-          
-          <div className="flex items-center gap-2 mb-1">
-            <span className="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span> 
-            <span>Document File (Source)</span>
-          </div>
-          
-          <div className="flex items-center gap-2 mb-1">
-            <span className="w-3 h-3 rounded-full bg-pink-500 inline-block"></span> 
-            <span>Concept / Topic</span>
-          </div>
-
-          <div className="mt-2 pt-2 border-t border-gray-600 flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-red-500 inline-block"></span> 
-            <span>Selected Node</span>
-          </div>
+          <div className="flex items-center gap-2 mb-1"><span className="w-3 h-3 rounded-full bg-blue-500 inline-block"></span> <span>Document Chunk</span></div>
+          <div className="flex items-center gap-2 mb-1"><span className="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span> <span>Document File</span></div>
+          <div className="flex items-center gap-2 mb-1"><span className="w-3 h-3 rounded-full bg-pink-500 inline-block"></span> <span>Concept</span></div>
+          <div className="mt-2 pt-2 border-t border-gray-600 flex items-center gap-2"><span className="w-3 h-3 rounded-full bg-red-500 inline-block"></span> <span>Active / Hovered</span></div>
         </div>
+      </div>
     </main>
   );
 }

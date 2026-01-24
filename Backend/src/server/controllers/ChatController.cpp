@@ -14,6 +14,8 @@ void ChatController::chat(const HttpRequestPtr& req, std::function<void (const H
         auto jsonBody = json::parse(req->bodyData());
         std::string userQuery = jsonBody.value("query", "");
 
+        int limit = jsonBody.value("limit", 5);
+
         if (userQuery.empty()) {
             auto resp = HttpResponse::newHttpResponse();
             resp->setStatusCode(k400BadRequest);
@@ -25,7 +27,7 @@ void ChatController::chat(const HttpRequestPtr& req, std::function<void (const H
         std::vector<double> embedding = ollama_.getEmbedding(userQuery);
 
         // 2. Search Vector DB (Fetch top 5 chunks)
-        auto results = neo4j_.searchVectors(embedding, 5);
+        auto results = neo4j_.searchVectors(embedding, limit);
 
         // 3. Return Raw Results (No LLM generation)
         json responseJson = json::array();

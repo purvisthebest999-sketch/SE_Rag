@@ -336,7 +336,7 @@ namespace core {
             "MATCH (n) WHERE n.id = $id "
             "OPTIONAL MATCH (n)-[r]-(m) "
             "RETURN n.id AS id, labels(n)[0] AS type, "
-            "       n.text AS text, n.name AS name, n.filename AS filename, "
+            "       n.text AS text, n.name AS name, n.filename AS filename, n.page AS page, "
             "       collect({id: m.id, name: coalesce(m.name, m.filename), type: labels(m)[0]}) AS neighbors";
 
         json params = { {"id", id} };
@@ -363,7 +363,8 @@ namespace core {
             result["text"] = row[2].is_null() ? "" : row[2];
             result["name"] = row[3].is_null() ? "" : row[3];
             result["filename"] = row[4].is_null() ? "" : row[4];
-            result["neighbors"] = row[5];
+            result["page"] = row[5].is_number() ? row[5].get<int>() : 1;
+            result["neighbors"] = row[6];
             return result;
         } catch (...) {
             return {};
