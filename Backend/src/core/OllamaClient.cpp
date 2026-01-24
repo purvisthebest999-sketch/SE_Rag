@@ -5,6 +5,7 @@
 #include <cpr/cpr.h>
 #include <nlohmann/json.hpp>
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
 
 using json = nlohmann::json;
@@ -67,6 +68,47 @@ namespace core {
 
         auto jsonResponse = json::parse(response.text);
         return jsonResponse["response"].get<std::string>();
+    }
+
+    std::vector<std::string> OllamaClient::extractConcepts(const std::string& text) {
+        // Prompt the LLM to find concepts
+        std::string prompt =
+        "Task: Extract exactly 5 key terms, named entities, or proper nouns from the text below.\n"
+        "Constraint: Return ONLY a comma-separated list. No definitions. No numbering. No intro text.\n"
+        "Constraint: Ensure there are only FIVE items in the comma-seperated list.\n"
+        "Goal: Extracting major concepts to link various lessons from different texts.\n"
+        "Text: " + text + "\n"
+        "Response:";
+
+        std::string response = generateResponse(prompt);
+
+        // Parse comma-separated string into vector
+        std::vector<std::string> concepts;
+        std::stringstream ss(response);
+        std::string item;
+
+        // Split by comma
+        while (std::getline(ss, item, ',')) {
+            // Clean up whitespace
+            size_t first = item.find_first_not_of(" \t\n\r\"'."); // Also strip quotes/dots
+            size_t last = item.find_last_not_of(" \t\n\r\"'.");
+
+            if (first != std::string::npos && last != std::string::npos) {
+                std::string cleanToken = item.substr(first, (last - first + 1));
+
+                // 3. Validation Filter (The "Anti-Hallucination" Check)
+                // If it has > 6 spaces, it's a sentence, not a concept. Skip it.
+                long spaceCount = std::count(cleanToken.begin(), cleanToken.end(), ' ');
+                if (spaceCount < 6 && cleanToken.length() < 50 && cleanToken.length() > 2) {
+                    // Additional cleanup: remove "Here is..." prefixes if they slipped through
+                    if (cleanToken.find("Here are") == std::string::npos) {
+                        concepts.push_back(cleanToken);
+                    }
+                }
+            }
+        }
+
+        return concepts;
     }
 
 }

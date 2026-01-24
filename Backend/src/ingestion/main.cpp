@@ -27,6 +27,7 @@ int main() {
         // 1. Initialize Clients
         std::cout << "[Init] Connecting to Ollama at " << OLLAMA_HOST << "..." << std::endl;
         core::OllamaClient ollama("nomic-embed-text", OLLAMA_HOST);
+        core::OllamaClient conceptClient("tinyllama", OLLAMA_HOST);
         if (!ollama.isRunning()) {
             std::cerr << "ERROR: Ollama is not reachable. Is 'ollama serve' running?" << std::endl;
             return 1;
@@ -81,6 +82,13 @@ int main() {
 
                         // Save to Graph
                         neo4j.insertChunk(chunk);
+                        // try {
+                        //     // Use 'conceptClient' here, NOT 'embeddingClient'
+                        //     std::vector<std::string> concepts = conceptClient.extractConcepts(chunk.text);
+                        //     neo4j.insertConcepts(chunk.id, concepts);
+                        // } catch (const std::exception& e) {
+                        //     std::cerr << "   [Warning] Concept extraction failed: " << e.what() << std::endl;
+                        // }
                         std::cout << "." << std::flush; // Progress indicator
                     }
                     std::cout << " Done!" << std::endl;

@@ -38,6 +38,9 @@ namespace core {
          */
         [[nodiscard]] std::string generateResponse(const std::string& prompt) const;
 
+
+        [[nodiscard]] std::vector<std::string> extractConcepts(const std::string& text);
+
     private:
         std::string modelName_;
         std::string baseUrl_;
