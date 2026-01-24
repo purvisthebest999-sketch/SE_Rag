@@ -264,4 +264,66 @@ namespace core {
 
     return data;
 }
+
+    std::vector<Neo4jClient::SearchResult> Neo4jClient::getRandomChunks(int limit) const {
+        // Cypher query: Match chunks, assign a random number, sort by it, and limit
+        std::string query =
+            "MATCH (c:Chunk) "
+            "RETURN c.text AS text, c.filename AS filename, rand() as r "
+            "ORDER BY r LIMIT $limit";
+
+        json params = {
+            {"limit", limit}
+        };
+
+        // Construct the request body
+        json body = {
+            {"statements", {{
+                {"statement", query},
+                {"parameters", params}
+            }}}
+        };
+
+        // Send POST request to Neo4j
+        auto r = cpr::Post(cpr::Url{txEndpoint_},
+                           cpr::Header{{"Authorization", authHeader_}, {"Content-Type", "application/json"}},
+                           cpr::Body{body.dump()});
+
+        if (r.status_code != 200) {
+            std::cerr << "[Error] Neo4j HTTP Error in getRandomChunks: " << r.status_code << " " << r.text << std::endl;
+            return {};
+        }
+
+        std::vector<SearchResult> results;
+        try {
+            auto resp = json::parse(r.text);
+
+            // Check for DB errors
+            if (resp.contains("errors") && !resp["errors"].empty()) {
+                std::cerr << "[Error] Neo4j Random Query Error: " << resp["errors"][0]["message"].get<std::string>() << std::endl;
+                return {};
+            }
+
+            // Check if we got data
+            if (resp["results"].empty() || resp["results"][0]["data"].empty()) return {};
+
+            // Parse rows
+            for (const auto& row : resp["results"][0]["data"]) {
+                SearchResult res;
+                auto rowArr = row["row"];
+
+                // Safely extract fields (handling potential nulls)
+                res.text = rowArr[0].is_string() ? rowArr[0].get<std::string>() : "[No Text]";
+                res.filename = rowArr[1].is_string() ? rowArr[1].get<std::string>() : "[Unknown File]";
+                // We don't really have a "score" for random chunks, so we set it to 1.0 or the random value
+                res.score = rowArr[2].is_number() ? rowArr[2].get<double>() : 0.0;
+
+                results.push_back(res);
+            }
+        } catch (const std::exception& e) {
+            std::cerr << "[Error] Failed to parse random chunk results: " << e.what() << std::endl;
+        }
+
+        return results;
+    }
 }

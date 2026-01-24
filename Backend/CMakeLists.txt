@@ -54,7 +54,9 @@ add_executable(web_server
         src/server/main.cpp
         src/server/controllers/ChatController.cpp
         src/server/controllers/GraphController.h
-        src/server/controllers/GraphController.cpp  # <--- Add this
+        src/server/controllers/GraphController.cpp
+        src/server/controllers/QuizController.h
+        src/server/controllers/QuizController.cpp  # <--- Add this
 )
 target_link_libraries(web_server PRIVATE core_lib Drogon::Drogon)
 

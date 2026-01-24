@@ -73,6 +73,9 @@ namespace core {
 
         [[nodiscard]] GraphData getGraphData(int limit = 500) const;
 
+        // Add to the class:
+        [[nodiscard]] std::vector<SearchResult> getRandomChunks(int limit = 5) const;
+
     private:
         std::string txEndpoint_; // e.g., http://localhost:7474/db/neo4j/tx/commit
         std::string authHeader_; // Base64 encoded "user:pass"
