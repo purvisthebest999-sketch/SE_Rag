@@ -32,6 +32,7 @@ add_library(core_lib
         tests/TestChunker.cpp
         tests/TestOllama.cpp
         tests/TestNeo4j.cpp
+        src/server/controllers/ChatController.h
 )
 
 # Link libraries (Note: PkgConfig::POPPLER_CPP is the fix here)
@@ -49,7 +50,12 @@ add_executable(ingest_tool src/ingestion/main.cpp)
 target_link_libraries(ingest_tool PRIVATE core_lib)
 
 # 6. Executable B: The Web Server
-add_executable(web_server src/server/main.cpp)
+# 6. Executable B: The Web Server
+add_executable(web_server
+        src/server/main.cpp
+        src/server/controllers/ChatController.cpp
+        src/server/controllers/GraphController.h  # <--- Add this
+)
 target_link_libraries(web_server PRIVATE core_lib Drogon::Drogon)
 
 enable_testing()
@@ -63,3 +69,4 @@ add_executable(unit_tests
 )
 target_link_libraries(unit_tests PRIVATE GTest::gtest GTest::gtest_main core_lib)
 add_test(NAME CoreTests COMMAND unit_tests)
+

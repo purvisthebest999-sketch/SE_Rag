@@ -2,20 +2,17 @@
 // Created by Purv Patel on 1/6/26.
 //
 #include "core/Neo4jClient.h"
-
-#include "core/Neo4jClient.h"
 #include <cpr/cpr.h>
 #include <nlohmann/json.hpp>
 #include <iostream>
 #include <stdexcept>
+#include <vector>
 
 using json = nlohmann::json;
 
 namespace core {
 
-
     // --- Helper Function: Base64 Encoding ---
-    // We implement this manually because cpr::util::base64Encode is often not exposed.
     static std::string base64_encode(const std::string &in) {
         std::string out;
         std::string b64_chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -43,31 +40,26 @@ namespace core {
         return out;
     }
 
-    Neo4jClient::Neo4jClient(std::string uri, std::string user, std::string password) {
-        // Construct the Transactional HTTP Endpoint
-        // If uri is "http://localhost:7474", we append the db path
-        if (uri.back() == '/') uri.pop_back();
-        txEndpoint_ = uri + "/db/neo4j/tx/commit";
+    // --- Class Implementation ---
 
-        // Create Basic Auth Header
+    Neo4jClient::Neo4jClient(std::string uri, std::string user, std::string password) {
+        if (!uri.empty() && uri.back() == '/') {
+            uri.pop_back();
+        }
+        txEndpoint_ = uri + "/db/neo4j/tx/commit";
         authHeader_ = "Basic " + base64_encode(user + ":" + password);
     }
 
     bool Neo4jClient::isConnected() const {
-        // Simple query to check connection: "RETURN 1"
-        json body = {
-            {"statements", {{ {"statement", "RETURN 1"} }}}
-        };
-
+        json body = { {"statements", {{ {"statement", "RETURN 1"} }}} };
         auto r = cpr::Post(cpr::Url{txEndpoint_},
                            cpr::Header{{"Authorization", authHeader_}, {"Content-Type", "application/json"}},
                            cpr::Body{body.dump()});
-
         return r.status_code == 200;
     }
 
     void Neo4jClient::createVectorIndex() const {
-        // Cypher to create a vector index on Chunk(embedding)
+        // Create index for 'nomic-embed-text' (768 dimensions)
         std::string query =
             "CREATE VECTOR INDEX chunk_embeddings IF NOT EXISTS "
             "FOR (c:Chunk) ON (c.embedding) "
@@ -75,15 +67,10 @@ namespace core {
             " `vector.dimensions`: 768, "
             " `vector.similarity_function`: 'cosine' "
             "}}";
-
         executeCypher(query);
     }
 
     void Neo4jClient::insertChunk(const Chunk& chunk) const {
-        // We use MERGE for the Document (so we don't duplicate it)
-        // We use MERGE/CREATE for the Chunk
-        // NOTE: $embedding must be passed as a parameter to handle the array correctly
-
         std::string query =
             "MERGE (d:Document {filename: $filename}) "
             "MERGE (c:Chunk {id: $id}) "
@@ -97,43 +84,26 @@ namespace core {
             {"page", chunk.page_number},
             {"embedding", chunk.embedding}
         };
-
         executeCypher(query, params.dump());
     }
 
-    void Neo4jClient::executeCypher(const std::string& cypher, const std::string& paramJson) const {
-        // Construct the Neo4j JSON Payload
-        // Structure: { "statements": [ { "statement": "...", "parameters": ... } ] }
-        json statement = {
-            {"statement", cypher}
+    void Neo4jClient::insertConcepts(const std::string& chunkId, const std::vector<std::string>& concepts) const {
+        if (concepts.empty()) return;
+        std::string query =
+            "MATCH (ch:Chunk {id: $chunkId}) "
+            "UNWIND $concepts AS conceptName "
+            "MERGE (c:Concept {id: toLower(conceptName)}) "
+            "ON CREATE SET c.name = conceptName "
+            "MERGE (ch)-[:MENTIONS]->(c)";
+
+        json params = {
+            {"chunkId", chunkId},
+            {"concepts", concepts}
         };
-
-        if (!paramJson.empty() && paramJson != "{}") {
-            statement["parameters"] = json::parse(paramJson);
-        }
-
-        json body = {
-            {"statements", json::array({ statement })}
-        };
-
-        auto r = cpr::Post(cpr::Url{txEndpoint_},
-                           cpr::Header{{"Authorization", authHeader_}, {"Content-Type", "application/json"}},
-                           cpr::Body{body.dump()});
-
-        if (r.status_code != 200) {
-            throw std::runtime_error("Neo4j Request Failed (" + std::to_string(r.status_code) + "): " + r.text);
-        }
-
-        // Check for internal Neo4j errors (query syntax errors, etc.)
-        auto jsonResp = json::parse(r.text);
-        if (!jsonResp["errors"].empty()) {
-            throw std::runtime_error("Neo4j Cypher Error: " + jsonResp["errors"][0]["message"].get<std::string>());
-        }
+        executeCypher(query, params.dump());
     }
 
     void Neo4jClient::connectSimilarChunks(double threshold) const {
-        // This query iterates over every Chunk, searches for its neighbors
-        // using the 'chunk_embeddings' index, and creates a RELATED_TO relationship.
         std::string query =
             "MATCH (c:Chunk) "
             "WHERE c.embedding IS NOT NULL "
@@ -143,10 +113,153 @@ namespace core {
             "MERGE (c)-[r:RELATED_TO]->(neighbor) "
             "SET r.score = score";
 
-        json params = {
-            {"threshold", threshold}
-        };
-
+        json params = { {"threshold", threshold} };
         executeCypher(query, params.dump());
     }
+
+    std::vector<Neo4jClient::SearchResult> Neo4jClient::searchVectors(const std::vector<double>& embedding, int limit) const {
+        std::string query =
+            "CALL db.index.vector.queryNodes('chunk_embeddings', $limit, $embedding) "
+            "YIELD node, score "
+            "RETURN node.text AS text, node.filename AS filename, score";
+
+        json params = {
+            {"limit", limit},
+            {"embedding", embedding}
+        };
+
+        json body = {
+            {"statements", {{
+                {"statement", query},
+                {"parameters", params}
+            }}}
+        };
+
+        auto r = cpr::Post(cpr::Url{txEndpoint_},
+                           cpr::Header{{"Authorization", authHeader_}, {"Content-Type", "application/json"}},
+                           cpr::Body{body.dump()});
+
+        if (r.status_code != 200) {
+            std::cerr << "[Error] Neo4j HTTP Error: " << r.status_code << " " << r.text << std::endl;
+            return {};
+        }
+
+        // --- DEBUG PRINT: Inspect the raw JSON if something fails ---
+        // std::cout << "DEBUG: Raw Neo4j Response: " << r.text << std::endl;
+
+        std::vector<SearchResult> results;
+        try {
+            auto resp = json::parse(r.text);
+
+            // 1. Check for database errors (e.g., Index Missing)
+            if (resp.contains("errors") && !resp["errors"].empty()) {
+                std::cerr << "[Error] Neo4j Cypher Error: " << resp["errors"][0]["message"].get<std::string>() << std::endl;
+                return {};
+            }
+
+            // 2. Safely parse results
+            if (resp["results"].empty() || resp["results"][0]["data"].empty()) return {};
+
+            for (const auto& row : resp["results"][0]["data"]) {
+                SearchResult res;
+                // Use .value() to safely handle nulls/missing fields
+                auto rowArr = row["row"];
+                res.text = rowArr[0].is_string() ? rowArr[0].get<std::string>() : "[No Text]";
+                res.filename = rowArr[1].is_string() ? rowArr[1].get<std::string>() : "[Unknown File]";
+                res.score = rowArr[2].is_number() ? rowArr[2].get<double>() : 0.0;
+                results.push_back(res);
+            }
+        } catch (const std::exception& e) {
+            std::cerr << "[Error] Failed to parse search results: " << e.what() << std::endl;
+            std::cerr << "Response was: " << r.text << std::endl;
+        }
+
+        return results;
+    }
+
+    void Neo4jClient::executeCypher(const std::string& cypher, const std::string& paramJson) const {
+        json statement = { {"statement", cypher} };
+        if (!paramJson.empty() && paramJson != "{}") {
+            statement["parameters"] = json::parse(paramJson);
+        }
+        json body = { {"statements", json::array({ statement })} };
+
+        auto r = cpr::Post(cpr::Url{txEndpoint_},
+                           cpr::Header{{"Authorization", authHeader_}, {"Content-Type", "application/json"}},
+                           cpr::Body{body.dump()});
+
+        if (r.status_code != 200) {
+            throw std::runtime_error("Neo4j Request Failed (" + std::to_string(r.status_code) + "): " + r.text);
+        }
+        auto jsonResp = json::parse(r.text);
+        if (!jsonResp["errors"].empty()) {
+            throw std::runtime_error("Neo4j Cypher Error: " + jsonResp["errors"][0]["message"].get<std::string>());
+        }
+    }
+
+    Neo4jClient::GraphData Neo4jClient::getGraphData(int limit) const {
+    // Fetch nodes and relationships.
+    // We get Chunks, Concepts, and the links between them.
+    std::string query =
+        "MATCH (n)-[r]->(m) "
+        "RETURN n.id AS sourceId, labels(n)[0] AS sourceType, n.name AS sourceName, "
+        "       m.id AS targetId, labels(m)[0] AS targetType, m.name AS targetName, "
+        "       type(r) AS relType "
+        "LIMIT $limit";
+
+    json params = { {"limit", limit} };
+
+    // Reuse your existing request logic (or copy the body construction)
+    json body = {
+        {"statements", {{
+            {"statement", query},
+            {"parameters", params}
+        }}}
+    };
+
+    auto r = cpr::Post(cpr::Url{txEndpoint_},
+                       cpr::Header{{"Authorization", authHeader_}, {"Content-Type", "application/json"}},
+                       cpr::Body{body.dump()});
+
+    GraphData data;
+    data.nodes = json::array();
+    data.links = json::array();
+
+    if (r.status_code != 200) return data;
+
+    try {
+        auto resp = json::parse(r.text);
+        if (resp["results"].empty() || resp["results"][0]["data"].empty()) return data;
+
+        std::set<std::string> uniqueNodes;
+
+        for (const auto& row : resp["results"][0]["data"]) {
+            auto rowData = row["row"];
+            std::string srcId = rowData[0].get<std::string>();
+            std::string srcType = rowData[1].get<std::string>();
+            std::string srcName = rowData[2].is_null() ? srcId : rowData[2].get<std::string>(); // chunks might not have names
+
+            std::string tgtId = rowData[3].get<std::string>();
+            std::string tgtType = rowData[4].get<std::string>();
+            std::string tgtName = rowData[5].is_null() ? tgtId : rowData[5].get<std::string>();
+
+            // Add Source Node if new
+            if (uniqueNodes.find(srcId) == uniqueNodes.end()) {
+                data.nodes.push_back({ {"id", srcId}, {"group", srcType}, {"name", srcName} });
+                uniqueNodes.insert(srcId);
+            }
+
+            // Add Target Node if new
+            if (uniqueNodes.find(tgtId) == uniqueNodes.end()) {
+                data.nodes.push_back({ {"id", tgtId}, {"group", tgtType}, {"name", tgtName} });
+                uniqueNodes.insert(tgtId);
+            }
+
+            // Add Link
+            data.links.push_back({ {"source", srcId}, {"target", tgtId}, {"value", 1} });
+        }
+    } catch (...) {}
+
+    return data;
+}
 }

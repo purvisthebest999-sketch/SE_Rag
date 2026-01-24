@@ -8,10 +8,23 @@
 #include "Types.h"
 #include <string>
 #include <vector>
+#include <nlohmann/json.hpp>
 
 namespace core {
 
     class Neo4jClient {
+
+        struct SearchResult {
+            std::string text;
+            double score;
+            std::string filename;
+        };
+
+        struct GraphData {
+            nlohmann::json nodes;
+            nlohmann::json links;
+        };
+
     public:
         // Default to local Docker instance credentials
         Neo4jClient(std::string uri = "http://localhost:7474",
@@ -42,6 +55,23 @@ namespace core {
         void executeCypher(const std::string& cypher, const std::string& paramJson = "{}") const;
 
         void connectSimilarChunks(double threshold = 0.85) const;
+
+        /**
+         * Performs a Vector Search to find the most relevant chunks.
+         * @param embedding The vector embedding of the user's query.
+         * @param limit Number of results to return (default 5).
+         * @return A list of relevant text chunks with their similarity scores.
+         */
+        [[nodiscard]] std::vector<SearchResult> searchVectors(const std::vector<double>& embedding, int limit = 5) const;
+
+        /**
+         * Creates Concept nodes and links them to the Chunk.
+         * Query: MERGE (c:Concept {id: ...}) MERGE (chunk)-[:MENTIONS]->(c)
+         */
+        void insertConcepts(const std::string& chunkId, const std::vector<std::string>& concepts) const;
+
+
+        [[nodiscard]] GraphData getGraphData(int limit = 500) const;
 
     private:
         std::string txEndpoint_; // e.g., http://localhost:7474/db/neo4j/tx/commit
