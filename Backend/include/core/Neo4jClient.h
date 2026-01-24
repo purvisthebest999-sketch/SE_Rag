@@ -18,6 +18,7 @@ namespace core {
             std::string text;
             double score;
             std::string filename;
+            int page_number;
         };
 
         struct GraphData {
@@ -75,6 +76,8 @@ namespace core {
 
         // Add to the class:
         [[nodiscard]] std::vector<SearchResult> getRandomChunks(int limit = 5) const;
+
+        [[nodiscard]] nlohmann::json getNodeDetails(const std::string& id) const;
 
     private:
         std::string txEndpoint_; // e.g., http://localhost:7474/db/neo4j/tx/commit

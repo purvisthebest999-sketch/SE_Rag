@@ -1,6 +1,7 @@
 //
 // Created by Purv Patel on 1/23/26.
 //
+// Replace src/server/controllers/GraphController.h
 
 #ifndef GRAPHRAGCPP_GRAPHCONTROLLER_H
 #define GRAPHRAGCPP_GRAPHCONTROLLER_H
@@ -14,30 +15,36 @@ using namespace drogon;
 class GraphController : public drogon::HttpController<GraphController> {
 public:
     METHOD_LIST_BEGIN
-        // Register GET handler
         ADD_METHOD_TO(GraphController::getGraph, "/api/graph", Get);
-    // FIX: Explicitly register OPTIONS handler so the Controller accepts pre-flight requests
+    ADD_METHOD_TO(GraphController::getNodeDetails, "/api/node", Post); // New Endpoint
     ADD_METHOD_TO(GraphController::handleOptions, "/api/graph", Options);
+    ADD_METHOD_TO(GraphController::handleOptions, "/api/node", Options);
     METHOD_LIST_END
 
     void getGraph(const HttpRequestPtr& req, std::function<void (const HttpResponsePtr &)> &&callback) {
         auto data = neo4j_.getGraphData(1000);
-
         nlohmann::json respJson;
         respJson["nodes"] = data.nodes;
         respJson["links"] = data.links;
-
         auto resp = HttpResponse::newHttpResponse();
         resp->setBody(respJson.dump());
-        resp->setContentTypeCode(drogon::CT_APPLICATION_JSON);
         callback(resp);
     }
 
-    // FIX: The handler for OPTIONS requests
+    // NEW: Handle Node Click
+    void getNodeDetails(const HttpRequestPtr& req, std::function<void (const HttpResponsePtr &)> &&callback) {
+        auto body = nlohmann::json::parse(req->bodyData());
+        std::string nodeId = body.value("id", "");
+
+        auto details = neo4j_.getNodeDetails(nodeId);
+
+        auto resp = HttpResponse::newHttpResponse();
+        resp->setBody(details.dump());
+        callback(resp);
+    }
+
     void handleOptions(const HttpRequestPtr& req, std::function<void (const HttpResponsePtr &)> &&callback) {
         auto resp = HttpResponse::newHttpResponse();
-        // We don't need to add headers here manually because
-        // the 'registerPostHandlingAdvice' in main.cpp will attach them globally.
         callback(resp);
     }
 

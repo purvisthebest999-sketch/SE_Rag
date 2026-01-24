@@ -123,7 +123,7 @@ namespace core {
         std::string query =
             "CALL db.index.vector.queryNodes('chunk_embeddings', $limit, $embedding) "
             "YIELD node, score "
-            "RETURN node.text AS text, node.filename AS filename, score";
+            "RETURN node.text AS text, node.filename AS filename, score, node.page";
 
         json params = {
             {"limit", limit},
@@ -169,6 +169,7 @@ namespace core {
                 res.text = rowArr[0].is_string() ? rowArr[0].get<std::string>() : "[No Text]";
                 res.filename = rowArr[1].is_string() ? rowArr[1].get<std::string>() : "[Unknown File]";
                 res.score = rowArr[2].is_number() ? rowArr[2].get<double>() : 0.0;
+                res.page_number = rowArr[3].is_number() ? rowArr[3].get<int>() : 1;
                 results.push_back(res);
             }
         } catch (const std::exception& e) {
@@ -325,5 +326,46 @@ namespace core {
         }
 
         return results;
+    }
+
+    // [Helper to fetch single node details]
+    json Neo4jClient::getNodeDetails(const std::string& id) const {
+        // This query finds the node, gets its properties, and finds immediate neighbors
+        std::string query =
+            "MATCH (n) WHERE n.id = $id "
+            "OPTIONAL MATCH (n)-[r]-(m) "
+            "RETURN n.id AS id, labels(n)[0] AS type, "
+            "       n.text AS text, n.name AS name, n.filename AS filename, "
+            "       collect({id: m.id, name: coalesce(m.name, m.filename), type: labels(m)[0]}) AS neighbors";
+
+        json params = { {"id", id} };
+
+        // Reuse execute logic but capture return
+        json body = { {"statements", {{ {"statement", query}, {"parameters", params} }}} };
+
+        auto r = cpr::Post(cpr::Url{txEndpoint_},
+                           cpr::Header{{"Authorization", authHeader_}, {"Content-Type", "application/json"}},
+                           cpr::Body{body.dump()});
+
+        if (r.status_code != 200) return {};
+
+        try {
+            auto resp = json::parse(r.text);
+            if (resp["results"].empty() || resp["results"][0]["data"].empty()) return {};
+
+            auto row = resp["results"][0]["data"][0]["row"];
+
+            json result;
+            result["id"] = row[0];
+            result["type"] = row[1];
+            // Text might be null (if it's a Concept node)
+            result["text"] = row[2].is_null() ? "" : row[2];
+            result["name"] = row[3].is_null() ? "" : row[3];
+            result["filename"] = row[4].is_null() ? "" : row[4];
+            result["neighbors"] = row[5];
+            return result;
+        } catch (...) {
+            return {};
+        }
     }
 }

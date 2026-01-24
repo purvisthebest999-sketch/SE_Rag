@@ -9,6 +9,7 @@ int main() {
     std::cout << "   STARTING GRAPHRAG SERVER (VERSION 2)     " << std::endl;
     std::cout << "============================================" << std::endl;
 
+    drogon::app().setDocumentRoot("./");
 
     // 1. Global CORS Policy
     // This intercepts EVERY response (from ChatController and GraphController)
